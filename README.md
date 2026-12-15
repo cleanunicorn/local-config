@@ -191,10 +191,11 @@ the commits on your local branch. Anything else keeps the branch and says so.
 
 Update everything in one go: `apt update` and `upgrade -y` (asks for your
 sudo password), `claude update` and your user-scope Claude plugins, `codex`,
-`opencode`, `pi`, `cctop`, the Rust toolchain (`rustup update`), uv itself
-(`uv self update`, only when uv came from its standalone installer; a Homebrew
-or pip uv is left to that package manager), every `uv tool`, then `herdr update --handoff` and
-`hru` so running Herdr sessions move to the new version without restarting.
+`opencode`, `pi`, `cctop`, the Rust toolchain (`rustup update`), uv itself,
+every `uv tool`, then `herdr update --handoff` and `hru` so running Herdr
+sessions move to the new version without restarting. The uv self-update step
+uses `jq` and `realpath` to match the standalone installer receipt to the uv
+executable on `PATH`.
 Tools that aren't installed are skipped. A failing step doesn't stop the rest;
 the failures are listed at the end. Run it outside Herdr.
 

@@ -25,7 +25,7 @@ check_eq() {
 # is never run. Stubs append their arguments to $WORK/calls.
 STUB="$WORK/bin"
 mkdir -p "$STUB"
-for t in sh cat grep sed sort find jq tee mktemp rm sleep python3 dirname basename head tr mkdir touch; do
+for t in sh cat grep sed sort find jq tee mktemp rm sleep python3 dirname basename realpath head tr mkdir touch; do
     p="$(command -v "$t")" && ln -s "$p" "$STUB/$t"
 done
 stub() { printf '#!/bin/sh\n%s\n' "$2" >"$STUB/$1"; chmod +x "$STUB/$1"; }
@@ -69,6 +69,11 @@ run() {
 
 mkdir -p "$WORK/p/a/one" "$WORK/p/b/two" "$WORK/p/a/.git" "$WORK/p/.hidden/x"
 touch "$WORK/p/b/file"
+mkdir -p "$WORK/home/.config/uv" "$WORK/xdg/uv" "$WORK/package/bin" "$WORK/shims"
+cp "$STUB/uv" "$WORK/package/bin/uv"
+ln -s "$WORK/package/bin/uv" "$WORK/shims/uv"
+uv_receipt="$WORK/home/.config/uv/uv-receipt.json"
+xdg_uv_receipt="$WORK/xdg/uv/uv-receipt.json"
 
 for sh in bash zsh; do
     SHELL_BIN="$(command -v "$sh")" || { echo "== $sh: not installed, skipped"; continue; }
@@ -123,9 +128,14 @@ missing socket: rc=1' "$(run "$sh" '_hr_api "$WORK/hr.sock" "{\"id\":\"t\"}"; _h
     wait
 
     rm -f "$STUB/herdr.off"; mv "$STUB/herdr" "$STUB/herdr.off"
-    mkdir -p "$WORK/home/.config/uv"; touch "$WORK/home/.config/uv/uv-receipt.json"
+    jq -nc --arg prefix "$STUB" '{install_prefix: $prefix}' >"$uv_receipt"
     out="$(run "$sh" 'upall; echo "rc=$?"; cat "$WORK/calls"')"
-    rm -f "$WORK/home/.config/uv/uv-receipt.json"
+    stale_receipt="$(run "$sh" 'PATH="$WORK/shims:$PATH"; upall >/dev/null; grep "^uv" "$WORK/calls"')"
+    default_receipt="$(run "$sh" 'export XDG_CONFIG_HOME="$WORK/xdg"; upall >/dev/null; grep "^uv" "$WORK/calls"')"
+    jq -nc --arg prefix "$WORK/package" '{install_prefix: $prefix}' >"$xdg_uv_receipt"
+    xdg_receipt="$(run "$sh" 'export XDG_CONFIG_HOME="$WORK/xdg"; PATH="$WORK/shims:$PATH"; upall >/dev/null; grep "^uv" "$WORK/calls"')"
+    stale_xdg_receipt="$(run "$sh" 'export XDG_CONFIG_HOME="$WORK/xdg"; upall >/dev/null; grep "^uv" "$WORK/calls"')"
+    rm -f "$uv_receipt" "$xdg_uv_receipt"
     no_receipt="$(run "$sh" 'upall >/dev/null; grep "^uv" "$WORK/calls"')"
     mv "$STUB/herdr.off" "$STUB/herdr"
     check_eq "upall runs each step and lists failures" "
@@ -156,6 +166,16 @@ uv self update
 uv tool upgrade --all" "$(printf '%s\n' "$out" | sed $'s/\033\\[[0-9;]*m//g')"
     check_eq "upall skips uv self update without the installer receipt" \
         "uv tool upgrade --all" "$no_receipt"
+    check_eq "upall skips a receipt for a different uv than the symlink on PATH" \
+        "uv tool upgrade --all" "$stale_receipt"
+    check_eq "upall falls back to the default receipt when XDG has none" \
+        "uv self update
+uv tool upgrade --all" "$default_receipt"
+    check_eq "upall prefers the XDG receipt and accepts a prefix/bin install through a symlink" \
+        "uv self update
+uv tool upgrade --all" "$xdg_receipt"
+    check_eq "upall skips self update when the preferred XDG receipt is stale" \
+        "uv tool upgrade --all" "$stale_xdg_receipt"
 
     git_repo="$WORK/repo-$sh"
     command -v git >/dev/null && {

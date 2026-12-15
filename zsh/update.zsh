@@ -11,6 +11,32 @@ _upall_step() {
 
 _upall_has() { command -v "$1" >/dev/null 2>&1; }
 
+_upall_uv_can_self_update() {
+    local receipt="$HOME/.config/uv/uv-receipt.json"
+    local install_prefix uv_path uv_dir
+
+    # Follow uv's receipt lookup order, including its updater overrides.
+    if [[ -n "${AXOUPDATER_CONFIG_WORKING_DIR+x}" ]]; then
+        receipt="./uv-receipt.json"
+    elif [[ -n "${AXOUPDATER_CONFIG_PATH+x}" ]]; then
+        receipt="${AXOUPDATER_CONFIG_PATH:-.}/uv-receipt.json"
+    elif [[ -n "${XDG_CONFIG_HOME+x}" && -e "${XDG_CONFIG_HOME:-.}/uv/uv-receipt.json" ]]; then
+        receipt="${XDG_CONFIG_HOME:-.}/uv/uv-receipt.json"
+    fi
+
+    [[ -f "$receipt" ]] || return 1
+    install_prefix="$(jq -er '.install_prefix | strings | select(length > 0)' "$receipt" 2>/dev/null)" || return 1
+    uv_path="$(command -v uv)" || return 1
+    [[ -f "$uv_path" && -x "$uv_path" ]] || return 1
+    uv_path="$(realpath -- "$uv_path" 2>/dev/null)" || return 1
+    install_prefix="$(realpath -- "$install_prefix" 2>/dev/null)" || return 1
+    uv_dir="${uv_path%/*}"
+
+    # The installer can place uv directly in the prefix or in its bin directory.
+    [[ "${uv_dir:-/}" == "$install_prefix" ||
+        ( "${install_prefix##*/}" != bin && "$uv_dir" == "${install_prefix%/}/bin" ) ]]
+}
+
 # Update the system packages and the dev tools that update themselves, then
 # move running Herdr sessions onto the new version without restarting them.
 # Tools that aren't installed are skipped. Every step runs even if an earlier
@@ -35,10 +61,7 @@ upall() {
     _upall_has cctop    && _upall_step "cctop" cctop upgrade
     _upall_has rustup   && _upall_step "rustup" rustup update
     _upall_has uv       && {
-        # Only uv from the standalone installer (which leaves this receipt) can
-        # update itself; a Homebrew or pip uv is updated by that package manager.
-        [[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/uv/uv-receipt.json" ]] &&
-            _upall_step "uv" uv self update
+        _upall_uv_can_self_update && _upall_step "uv" uv self update
         _upall_step "uv tools" uv tool upgrade --all
     }
     _upall_has herdr    && {
