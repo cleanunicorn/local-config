@@ -33,7 +33,14 @@ upall() {
     _upall_has opencode && _upall_step "opencode" opencode upgrade
     _upall_has pi       && _upall_step "pi" pi update --all
     _upall_has cctop    && _upall_step "cctop" cctop upgrade
-    _upall_has uv       && _upall_step "uv tools" uv tool upgrade --all
+    _upall_has rustup   && _upall_step "rustup" rustup update
+    _upall_has uv       && {
+        # Only uv from the standalone installer (which leaves this receipt) can
+        # update itself; a Homebrew or pip uv is updated by that package manager.
+        [[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/uv/uv-receipt.json" ]] &&
+            _upall_step "uv" uv self update
+        _upall_step "uv tools" uv tool upgrade --all
+    }
     _upall_has herdr    && {
         _upall_step "herdr" herdr update --handoff
         # Catches sessions left on an older server by an earlier plain update.

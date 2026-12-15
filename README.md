@@ -67,7 +67,7 @@ in zsh and bash.
 | [`hp [query]`](#hp-query) | Projects | Pick a project, `cd` there and open its Herdr session |
 | [`gup`](#gup) | Git | Switch to `main`/`master` and pull |
 | [`gdone`](#gdone) | Git | After a merge: back to `main`/`master`, pull, delete the branch |
-| [`upall`](#upall) | Updates | Update apt, the AI CLIs and their plugins, uv tools and Herdr |
+| [`upall`](#upall) | Updates | Update apt, the AI CLIs and their plugins, Rust, uv and its tools, and Herdr |
 | [`zl [name]`](#zl-name) | Zellij | Open the Zellij session for this folder |
 | [`zla`](#zla) | Zellij | Pick a Zellij session from a list and attach |
 | [`zlk`](#zlk) | Zellij | Pick a Zellij session and kill it (can be resurrected) |
@@ -191,7 +191,9 @@ the commits on your local branch. Anything else keeps the branch and says so.
 
 Update everything in one go: `apt update` and `upgrade -y` (asks for your
 sudo password), `claude update` and your user-scope Claude plugins, `codex`,
-`opencode`, `pi`, `cctop`, every `uv tool`, then `herdr update --handoff` and
+`opencode`, `pi`, `cctop`, the Rust toolchain (`rustup update`), uv itself
+(`uv self update`, only when uv came from its standalone installer; a Homebrew
+or pip uv is left to that package manager), every `uv tool`, then `herdr update --handoff` and
 `hru` so running Herdr sessions move to the new version without restarting.
 Tools that aren't installed are skipped. A failing step doesn't stop the rest;
 the failures are listed at the end. Run it outside Herdr.

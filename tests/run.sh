@@ -30,6 +30,8 @@ for t in sh cat grep sed sort find jq tee mktemp rm sleep python3 dirname basena
 done
 stub() { printf '#!/bin/sh\n%s\n' "$2" >"$STUB/$1"; chmod +x "$STUB/$1"; }
 stub git 'echo "git $*" >>"$WORK/calls"; [ "$1" = clone ] && mkdir -p "$3"; exit 0'
+stub rustup 'echo "rustup $*" >>"$WORK/calls"'
+stub uv 'echo "uv $*" >>"$WORK/calls"'
 stub fzf 'q=""; while [ $# -gt 0 ]; do [ "$1" = --query ] && q="$2"; shift; done
 cat >"$WORK/fzf-input"; grep -- "$q" "$WORK/fzf-input" | head -n 1'
 stub sudo 'echo "sudo $*" >>"$WORK/calls"'
@@ -121,7 +123,10 @@ missing socket: rc=1' "$(run "$sh" '_hr_api "$WORK/hr.sock" "{\"id\":\"t\"}"; _h
     wait
 
     rm -f "$STUB/herdr.off"; mv "$STUB/herdr" "$STUB/herdr.off"
+    mkdir -p "$WORK/home/.config/uv"; touch "$WORK/home/.config/uv/uv-receipt.json"
     out="$(run "$sh" 'upall; echo "rc=$?"; cat "$WORK/calls"')"
+    rm -f "$WORK/home/.config/uv/uv-receipt.json"
+    no_receipt="$(run "$sh" 'upall >/dev/null; grep "^uv" "$WORK/calls"')"
     mv "$STUB/herdr.off" "$STUB/herdr"
     check_eq "upall runs each step and lists failures" "
 ==> apt
@@ -132,6 +137,12 @@ missing socket: rc=1' "$(run "$sh" '_hr_api "$WORK/hr.sock" "{\"id\":\"t\"}"; _h
 
 ==> claude plugin b@m
 
+==> rustup
+
+==> uv
+
+==> uv tools
+
 Failed: claude plugin b@m
 rc=1
 sudo apt update
@@ -139,7 +150,12 @@ sudo apt upgrade -y
 claude update
 claude plugin list --json
 claude plugin update --scope user a@m
-claude plugin update --scope user b@m" "$(printf '%s\n' "$out" | sed $'s/\033\\[[0-9;]*m//g')"
+claude plugin update --scope user b@m
+rustup update
+uv self update
+uv tool upgrade --all" "$(printf '%s\n' "$out" | sed $'s/\033\\[[0-9;]*m//g')"
+    check_eq "upall skips uv self update without the installer receipt" \
+        "uv tool upgrade --all" "$no_receipt"
 
     git_repo="$WORK/repo-$sh"
     command -v git >/dev/null && {
