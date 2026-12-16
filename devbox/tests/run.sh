@@ -200,6 +200,11 @@ out="$(dbx "$P1" devbox_recreate 2>&1)"; rc=$?
 check_eq "devbox_recreate creates a missing devbox" 0 "$rc"
 check "devbox is running" bash -c '[[ "$(docker inspect -f "{{.State.Running}}" "$1")" == true ]]' _ "$P1_N"
 check_eq "created without docker access" "" "$(label_docker "$P1_N")"
+check_eq "runs with --init (tini reaps orphans)" true "$(docker inspect -f '{{.HostConfig.Init}}' "$P1_N")"
+# An orphan reparented to PID 1 must be reaped, not left as a zombie.
+in_box "$P1_N" sh -c '(sleep 0.2 &); true'
+sleep 1
+check_eq "orphaned children are reaped" 0 "$(in_box "$P1_N" ps -eo stat= | grep -c '^Z')"
 
 out="$(dbx "$P1" 'devbox_recreate --docker' 2>&1)"; rc=$?
 check_eq "devbox_recreate --docker" 0 "$rc"

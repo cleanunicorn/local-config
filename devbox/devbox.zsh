@@ -192,7 +192,10 @@ _devbox_create() {
     fi
     _devbox_ensure_net
     _devbox_home_volume "$name" "$image" "$migrate" || return 1
-    docker run -d \
+    # --init: PID 1 is Docker's tini, not the image's `sleep infinity`. Tools
+    # in a long-lived box (flock, esbuild, chrome, ...) leave orphans that get
+    # reparented to PID 1; sleep never wait()s, so they piled up as zombies.
+    docker run -d --init \
         --name "$name" \
         --hostname devbox \
         --restart unless-stopped \
@@ -477,7 +480,7 @@ devbox_tmp() {
         "") ;;
         *) echo "usage: devbox_tmp [--docker]"; return 1 ;;
     esac
-    docker run -it --rm --name "$name" -e TERM="${TERM:-xterm-256color}" -e COLORTERM="${COLORTERM:-}" -v "$PWD":/workspace -w /workspace "${extra[@]}" "${DEVBOX_IMAGE}:latest" bash
+    docker run -it --rm --init --name "$name" -e TERM="${TERM:-xterm-256color}" -e COLORTERM="${COLORTERM:-}" -v "$PWD":/workspace -w /workspace "${extra[@]}" "${DEVBOX_IMAGE}:latest" bash
 }
 
 # Old names, kept so muscle memory still works.
